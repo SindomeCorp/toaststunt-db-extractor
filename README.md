@@ -132,7 +132,7 @@ The extractor does not broadly omit mail, notes, messages, logs, player data, to
 
 ## Known Limitations
 
-The parser supports the native LambdaMOO/ToastStunt Format 17 layout exercised by the real Sindome checkpoint used during development, plus the small line-oriented fixture format used in tests. Other checkpoint format versions should be added behind the existing parser phase boundaries in `src/parser/`.
+The parser supports native LambdaMOO/ToastStunt Format 17 checkpoints and the line-oriented fixture format used in tests. Other checkpoint format versions should be added behind the existing parser phase boundaries in `src/parser/`.
 
 Native extraction retains parent links, verb metadata and property definitions to resolve names and programs. It streams selected slots through a temporary file and computes effective names for one object at a time. Reference mode scans nested lists and maps without building their full value trees. Memory still depends on metadata, individual lines and collection sizes.
 
@@ -157,7 +157,7 @@ npm version patch
 git push origin main --follow-tags
 ```
 
-The release workflow uses npm trusted publishing and publishes `@sindomecorp/toaststunt-db-extractor` with public access.
+The release workflow uses npm trusted publishing to publish the package with public access.
 
 ## Node.js 26 validation
 
