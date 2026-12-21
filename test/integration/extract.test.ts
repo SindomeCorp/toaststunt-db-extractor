@@ -444,3 +444,60 @@ function objectRecord(input: {
     ...input.values.flatMap((value) => [String(value.index), value.raw, value.owner, String(value.perms)])
   ].join("\n");
 }
+
+test("native inspection, validation and extraction accept spaced and compact recycled headers", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-recycled-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const outputDir = join(root, "extract");
+  const fixture = await readFile(resolve("test/fixtures/native-small.db"), "utf8");
+  // Keep the programmed verb after both recycled slots to detect any loss of alignment.
+  const checkpoint = fixture.replace("\n2\n#0\n", "\n4\n#0\n")
+    .replace("\n0\n1\n#1:0\n", "\n# 2 recycled\n#3 recycled\n0\n1\n#1:0\n");
+  await writeFile(inputPath, checkpoint);
+
+  const inspected = await inspectToastStuntDb(inputPath);
+  assert.deepEqual(inspected.warnings, []);
+  assert.equal(inspected.objectCount, 4);
+  assert.equal(inspected.programmedVerbCount, 1);
+  const validated = await validateToastStuntDb(inputPath);
+  assert.deepEqual(validated.errors, []);
+  assert.equal(validated.stats?.recycledObjectCount, 2);
+  const result = await extractToastStuntDb({ inputPath, outputDir });
+  assert.equal(result.stats.fatalErrorCount, 0);
+  assert.equal(result.stats.objectCount, 4);
+  assert.equal(result.stats.recycledObjectCount, 2);
+  assert.equal(result.stats.verbCodeFileCount, 1);
+  const objects = parseJsonl(await readFile(join(outputDir, "objects.jsonl"), "utf8"));
+  assert.deepEqual(objects.map(o => [o.id, o.recycled]), [
+    ["#0", false], ["#1", false], ["#2", true], ["#3", true]
+  ]);
+  const verbs = parseJsonl(await readFile(join(outputDir, "verbs.jsonl"), "utf8"));
+  assert.equal(verbs[0].id, "#1:0");
+  assert.equal((await validateToastStuntDb(outputDir)).valid, true);
+  assert.equal(await readFile(inputPath, "utf8"), checkpoint);
+});
+
+test("native object table detection accepts either spacing for recycled object zero", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-zero-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  for (const first of ["#0 recycled", "# 0 recycled"]) {
+    await writeFile(inputPath, ["** LambdaMOO Database, Format Version 17 **", "0", "1", first, "0", "0", ""].join("\n"));
+    assert.equal((await inspectToastStuntDb(inputPath)).objectCount, 1);
+    assert.equal((await validateToastStuntDb(inputPath)).valid, true);
+  }
+});
+
+test("malformed object headers still fail at the offending line", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-bad-header-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  for (const header of ["# 1", "# 1 garbage", "# 1 recycled extra", "#abc recycled"]) {
+    await writeFile(inputPath, ["** LambdaMOO Database, Format Version 17 **", "0", "2", "#0 recycled", header, "0", "0", ""].join("\n"));
+    assert.match((await inspectToastStuntDb(inputPath)).warnings[0]!, /Expected object id at line 5/);
+    const validation = await validateToastStuntDb(inputPath);
+    assert.equal(validation.valid, false);
+    assert.equal(validation.errors[0]?.line, 5);
+  }
+});

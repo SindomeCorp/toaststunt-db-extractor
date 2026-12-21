@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import type { InspectResult } from "../model/types.js";
 import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
+import { recycledHeader, skipToObjectTable } from "../parser/nativeObjectHeader.js";
 import { skipNativeValue } from "../parser/parseNativeValue.js";
 
 export async function inspectDatabase(inputPath: string): Promise<InspectResult> {
@@ -78,7 +79,7 @@ async function inspectNativeDatabase(
     if (!first.startsWith("** LambdaMOO Database")) return null;
     const playerCount = await cursor.readInt("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
-    const objectCount = await findNativeObjectCount(cursor);
+    const objectCount = await skipToObjectTable(cursor);
     await skipNativeObjects(cursor, objectCount);
     await cursor.expectLine("0", "objects");
     const programmedVerbCount = await cursor.readInt("programmed_verbs");
@@ -108,21 +109,6 @@ async function inspectNativeDatabase(
   }
 }
 
-async function findNativeObjectCount(cursor: DbCursor): Promise<number> {
-  while (true) {
-    const line = await cursor.peekLine("objects");
-    if (/^\d+$/.test(line)) {
-      const candidate = await cursor.nextLine("objects");
-      const next = await cursor.peekLine("objects");
-      if (next === "#0" || next === "#0 recycled") {
-        return Number.parseInt(candidate, 10);
-      }
-      continue;
-    }
-    await cursor.nextLine("objects");
-  }
-}
-
 async function skipNativeObjects(cursor: DbCursor, objectCount: number): Promise<void> {
   for (let i = 0; i < objectCount; i += 1) {
     await skipNativeObject(cursor);
@@ -131,7 +117,7 @@ async function skipNativeObjects(cursor: DbCursor, objectCount: number): Promise
 
 async function skipNativeObject(cursor: DbCursor): Promise<void> {
   const idLine = await cursor.nextLine("objects");
-  if (/^#-?\d+ recycled$/.test(idLine)) return;
+  if (recycledHeader.test(idLine)) return;
   if (!/^#-?\d+$/.test(idLine)) {
     throw new Error(`Expected object id at line ${cursor.lineNumber}, got ${idLine}`);
   }

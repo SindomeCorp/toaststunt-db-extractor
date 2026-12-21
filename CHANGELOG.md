@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 - 2026-12-21
+
+- Accept both `# 2 recycled` and `#2 recycled` in native ToastStunt checkpoints during inspection, validation and extraction, including recycled object zero.
+- Count recycled objects in native validation and extraction statistics.
+
 ## 0.1.4 - 2026-06-11
 
 - Fix native ToastStunt property value name alignment by ordering effective properties like ToastStunt: object-defined properties first, followed by inherited ancestor properties.

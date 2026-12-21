@@ -21,6 +21,7 @@ import { decodePermissions } from "../model/permissions.js";
 import { decodePrepositions } from "../model/prepositions.js";
 import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
+import { recycledHeader, skipToObjectTable } from "./nativeObjectHeader.js";
 import { computeEffectiveProperties } from "./parseObjects.js";
 import { parseNativeValue, skipNativeValue } from "./parseNativeValue.js";
 
@@ -74,6 +75,7 @@ export async function extractNativeDatabaseToOutput(
         for (const value of parsed.pendingValues) await rawPropertyValueWriter.write(value);
       }
       stats.objects += 1;
+      if (parsed.object.recycled) stats.recycledObjectCount += 1;
       stats.verbs += parsed.verbs.length;
       stats.properties += parsed.properties.length;
       stats.propertyValues += options.includePropertyValues ? parsed.pendingValues.length : 0;
@@ -285,6 +287,7 @@ export async function parseNativeDatabase(options: NormalizedExtractOptions): Pr
 
     const stats = createEmptyStats();
     stats.objects = objects.length;
+    stats.recycledObjectCount = objects.filter(object => object.recycled).length;
     stats.verbs = verbs.length;
     stats.programmedVerbs = programs.length;
     stats.properties = properties.length;
@@ -327,21 +330,6 @@ export async function parseNativeDatabase(options: NormalizedExtractOptions): Pr
   }
 }
 
-async function skipToObjectTable(cursor: DbCursor): Promise<number> {
-  while (true) {
-    const line = await cursor.peekLine("objects");
-    if (/^\d+$/.test(line)) {
-      const candidate = await cursor.nextLine("objects");
-      const next = await cursor.peekLine("objects");
-      if (next === "#0" || next === "#0 recycled") {
-        return Number.parseInt(candidate, 10);
-      }
-      continue;
-    }
-    await cursor.nextLine("objects");
-  }
-}
-
 async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOptions): Promise<{
   object: ObjectRecord;
   verbs: VerbRecord[];
@@ -349,7 +337,7 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
   pendingValues: NativePendingPropertyValue[];
 } | null> {
   const idLine = await cursor.nextLine("objects");
-  const recycled = /^#(-?\d+) recycled$/.exec(idLine);
+  const recycled = recycledHeader.exec(idLine);
   if (recycled) {
     const objectId = Number.parseInt(recycled[1]!, 10);
     return {
