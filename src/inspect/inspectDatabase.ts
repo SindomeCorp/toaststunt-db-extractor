@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import type { InspectResult } from "../model/types.js";
 import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
-import { recycledHeader, skipToObjectTable } from "../parser/nativeObjectHeader.js";
+import { readNativeObjects, recycledHeader } from "../parser/nativeObjectHeader.js";
 import { skipNativeValue } from "../parser/parseNativeValue.js";
 
 export async function inspectDatabase(inputPath: string): Promise<InspectResult> {
@@ -79,9 +79,7 @@ async function inspectNativeDatabase(
     if (!first.startsWith("** LambdaMOO Database")) return null;
     const playerCount = await cursor.readInt("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
-    const objectCount = await skipToObjectTable(cursor);
-    await skipNativeObjects(cursor, objectCount);
-    await cursor.expectLine("0", "objects");
+    const objectCount = await readNativeObjects(cursor, () => skipNativeObject(cursor));
     const programmedVerbCount = await cursor.readInt("programmed_verbs");
     return {
       sourcePath: inputPath,
@@ -106,12 +104,6 @@ async function inspectNativeDatabase(
     };
   } finally {
     reader.close();
-  }
-}
-
-async function skipNativeObjects(cursor: DbCursor, objectCount: number): Promise<void> {
-  for (let i = 0; i < objectCount; i += 1) {
-    await skipNativeObject(cursor);
   }
 }
 

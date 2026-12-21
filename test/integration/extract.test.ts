@@ -501,3 +501,65 @@ test("malformed object headers still fail at the offending line", async t => {
     assert.equal(validation.errors[0]?.line, 5);
   }
 });
+
+test("native object batches continue through anonymous objects before verb programs", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-batches-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const outputDir = join(root, "extract");
+  const fixture = await readFile(resolve("test/fixtures/native-small.db"), "utf8");
+  const anonymous = (id: number) => [
+    `#${id}`, "Anonymous", 0, 1, 1, -1, 0, 0, 4, 0, 4, 0, 4, 0,
+    0, 1, "link", 1, 12, 4, 1, 5
+  ].join("\n");
+  const batches = [2, anonymous(2), anonymous(3), 1, anonymous(4), 0].join("\n");
+  await writeFile(inputPath, fixture.replace("\n0\n1\n#1:0\n", `\n${batches}\n1\n#1:0\n`));
+
+  const inspected = await inspectToastStuntDb(inputPath);
+  assert.deepEqual(inspected.warnings, []);
+  assert.equal(inspected.objectCount, 5);
+  assert.equal(inspected.programmedVerbCount, 1);
+  const validation = await validateToastStuntDb(inputPath);
+  assert.equal(validation.valid, true);
+  assert.equal(validation.stats?.objectCount, 5);
+  const result = await extractToastStuntDb({ inputPath, outputDir });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.stats.objectCount, 5);
+  assert.equal(result.stats.verbCodeFileCount, 1);
+  const objects = parseJsonl(await readFile(join(outputDir, "objects.jsonl"), "utf8"));
+  assert.deepEqual(objects.map(o => o.id), ["#0", "#1", "#2", "#3", "#4"]);
+  const values = parseJsonl(await readFile(join(outputDir, "property_values.jsonl"), "utf8"));
+  assert.deepEqual(values.slice(1).map(v => [v.name, v.value.object]), Array(3).fill(["link", "#4"]));
+  assert.equal((await validateToastStuntDb(outputDir)).valid, true);
+});
+
+test("invalid and truncated native object batches report the failing line", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-batch-error-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  for (const [tail, line] of [["-1", 5], ["bad", 5], ["2\n# 1 recycled", 6]] as const) {
+    await writeFile(inputPath, ["** LambdaMOO Database, Format Version 17 **", "0", "1", "#0 recycled", tail, ""].join("\n"));
+    assert.equal((await inspectToastStuntDb(inputPath)).objectSectionDetected, false);
+    const validation = await validateToastStuntDb(inputPath);
+    assert.equal(validation.valid, false);
+    assert.equal(validation.errors[0]?.line, line);
+    assert.equal(validation.errors[0]?.section, "objects");
+  }
+});
+
+test("late native errors reach the caller and fail the quiet extraction CLI", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-late-error-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const outputDir = join(root, "extract");
+  const fixture = await readFile(resolve("test/fixtures/native-small.db"), "utf8");
+  await writeFile(inputPath, fixture.replace("#1:0\n", "bad-header\n"));
+  await assert.rejects(execFileAsync(process.execPath, [
+    "dist/src/cli.js", inputPath, "--out", outputDir, "--quiet"
+  ]), { code: 1, stderr: /line \d+/ });
+  const result = await extractToastStuntDb({ inputPath, outputDir, overwrite: true });
+  assert.equal(result.stats.fatalErrorCount, 1);
+  assert.match(result.errors![0]!.message, /Invalid programmed verb header/);
+  assert.deepEqual(parseJsonl(await readFile(join(outputDir, "errors.jsonl"), "utf8")), result.errors);
+  assert.equal((await readdir(outputDir)).includes(".property_values.raw.jsonl"), false);
+});

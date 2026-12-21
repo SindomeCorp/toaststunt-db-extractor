@@ -21,7 +21,7 @@ import { decodePermissions } from "../model/permissions.js";
 import { decodePrepositions } from "../model/prepositions.js";
 import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
-import { recycledHeader, skipToObjectTable } from "./nativeObjectHeader.js";
+import { readNativeObjects, recycledHeader } from "./nativeObjectHeader.js";
 import { computeEffectiveProperties } from "./parseObjects.js";
 import { parseNativeValue, skipNativeValue } from "./parseNativeValue.js";
 
@@ -62,10 +62,8 @@ export async function extractNativeDatabaseToOutput(
     const playerCount = await cursor.readInt("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
 
-    const objectCount = await skipToObjectTable(cursor);
-    for (let i = 0; i < objectCount; i += 1) {
+    await readNativeObjects(cursor, async () => {
       const parsed = await parseNativeObject(cursor, options);
-      if (!parsed) continue;
       objects.push(parsed.object);
       verbs.push(...parsed.verbs);
       properties.push(...parsed.properties);
@@ -82,13 +80,12 @@ export async function extractNativeDatabaseToOutput(
       if (stats.objects % 10000 === 0) {
         options.onProgress?.({ phase: "objects", count: stats.objects });
       }
-    }
+    });
     await objectWriter.close();
     await propertyWriter.close();
     await rawPropertyValueWriter.close();
     await emptyCoreWriter.close();
 
-    await cursor.expectLine("0", "objects");
     const programmedVerbCount = await cursor.readInt("programmed_verbs");
     stats.programmedVerbs = programmedVerbCount;
     const verbById = new Map(verbs.map((verb) => [verb.id, verb]));
@@ -173,6 +170,7 @@ export async function extractNativeDatabaseToOutput(
     await closeQuietly(propertyWriter);
     await closeQuietly(rawPropertyValueWriter);
     await closeQuietly(emptyCoreWriter);
+    await rm(tempValuesPath, { force: true });
     await ensureEmptyOutputFiles(options);
     await writeFinalArtifacts(options, startedAt, header, stats, errors);
     return {
@@ -195,23 +193,19 @@ export async function parseNativeDatabase(options: NormalizedExtractOptions): Pr
     const playerCount = await cursor.readInt("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
 
-    const objectCount = await skipToObjectTable(cursor);
-
     const objects: ObjectRecord[] = [];
     const verbs: VerbRecord[] = [];
     const properties: PropertyDefinitionRecord[] = [];
     const pendingValues: NativePendingPropertyValue[] = [];
 
-    for (let i = 0; i < objectCount; i += 1) {
+    await readNativeObjects(cursor, async () => {
       const parsed = await parseNativeObject(cursor, options);
-      if (!parsed) continue;
       objects.push(parsed.object);
       verbs.push(...parsed.verbs);
       properties.push(...parsed.properties);
       pendingValues.push(...parsed.pendingValues);
-    }
+    });
 
-    await cursor.expectLine("0", "objects");
     const programmedVerbCount = await cursor.readInt("programmed_verbs");
     const programs = [];
     const verbById = new Map(verbs.map((verb) => [verb.id, verb]));
@@ -335,7 +329,7 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
   verbs: VerbRecord[];
   properties: PropertyDefinitionRecord[];
   pendingValues: NativePendingPropertyValue[];
-} | null> {
+}> {
   const idLine = await cursor.nextLine("objects");
   const recycled = recycledHeader.exec(idLine);
   if (recycled) {

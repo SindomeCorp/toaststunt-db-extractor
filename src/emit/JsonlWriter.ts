@@ -6,6 +6,7 @@ import { once } from "node:events";
 export class JsonlWriter<T> {
   private stream: WriteStream | undefined;
   private ready: Promise<void>;
+  private closing?: Promise<void>;
 
   constructor(
     private readonly path: string,
@@ -25,10 +26,16 @@ export class JsonlWriter<T> {
     }
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    // Error cleanup can revisit a writer whose finish event has already fired.
+    return this.closing ??= this.finish();
+  }
+
+  private async finish(): Promise<void> {
     await this.ready;
     const stream = this.stream!;
+    const finished = once(stream, "finish");
     stream.end();
-    await once(stream, "finish");
+    await finished;
   }
 }

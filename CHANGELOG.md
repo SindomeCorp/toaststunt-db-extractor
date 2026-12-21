@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 - 2026-12-21
+
+- Read successive anonymous object batches before the verb programs during native inspection, validation and extraction.
+- Return late extraction errors to callers, remove temporary raw property values and exit with status 1 on fatal CLI extraction errors, including with `--quiet`.
+
 ## 0.1.5 - 2026-12-21
 
 - Accept both `# 2 recycled` and `#2 recycled` in native ToastStunt checkpoints during inspection, validation and extraction, including recycled object zero.

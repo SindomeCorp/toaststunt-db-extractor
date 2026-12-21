@@ -42,6 +42,12 @@ async function main(): Promise<void> {
     ...(maxStringBytes !== undefined ? { maxStringBytes } : {}),
     ...(maxCollectionItems !== undefined ? { maxCollectionItems } : {})
   });
+  if (result.stats.fatalErrorCount) {
+    const fatal = result.errors?.find(error => error.fatal);
+    const location = fatal?.line === undefined ? "" : ` at line ${fatal.line}`;
+    console.error(`Extraction failed${location}. See errors.jsonl in the output directory.`);
+    process.exitCode = 1;
+  }
   if (!args.options.quiet) {
     console.log(JSON.stringify(result, null, 2));
   }

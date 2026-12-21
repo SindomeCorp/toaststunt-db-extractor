@@ -43,6 +43,8 @@ Extraction options:
 --quiet
 ```
 
+The extraction CLI exits with status 1 on fatal extraction errors. Even with `--quiet`, it reports the failing line when available. Check `errors.jsonl` in the output directory for details.
+
 ## Library API
 
 ```ts
