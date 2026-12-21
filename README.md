@@ -33,6 +33,7 @@ Extraction options:
 --out <dir>
 --snapshot-id <id>
 --overwrite
+--property-mode full|references|none
 --include-property-values / --no-property-values
 --include-verb-code / --no-verb-code
 --max-value-depth <n>
@@ -44,6 +45,24 @@ Extraction options:
 ```
 
 The extraction CLI exits with status 1 on fatal extraction errors. Even with `--quiet`, it reports the failing line when available. Check `errors.jsonl` in the output directory for details.
+
+### Choosing property data
+
+The default remains `full`. For an index that follows object references, run
+
+```bash
+toaststunt-db-extract ./latest.db --out ./extract/graph --property-mode references
+```
+
+| Mode | Property values and core candidates |
+| --- | --- |
+| `full` | All slots with normal redaction and truncation. Use for value inspection and reports. |
+| `references` | Direct object references, lists with ordered unique object IDs, and root maps containing object references. Retains slot indices, effective names, empty list markers and truncation flags. Omits scalar payloads, cleared slots, collection contents and value ownership and permissions. |
+| `none` | Writes empty value and core candidate files. Suitable when definition metadata alone is enough. |
+
+All modes retain object and verb metadata, property definitions and the selected verb source files. The manifest records `options.propertyValueMode`. Value counts refer to emitted records. Sparse indices in reference mode retain their original positions. Treat every output directory as private, including reference mode, because it can contain names, code and relationships.
+
+In TypeScript, pass `propertyValueMode: "references"` to `extractToastStuntDb`. The older `includePropertyValues` boolean and CLI switches still select full or omitted values. Use one selection method per invocation.
 
 ## Library API
 
@@ -115,7 +134,7 @@ The extractor does not broadly omit mail, notes, messages, logs, player data, to
 
 The parser supports the native LambdaMOO/ToastStunt Format 17 layout exercised by the real Sindome checkpoint used during development, plus the small line-oriented fixture format used in tests. Other checkpoint format versions should be added behind the existing parser phase boundaries in `src/parser/`.
 
-Object, verb, and property metadata maps are kept in memory. Property values are streamed through a temporary JSONL file and then materialized to final output with effective property names.
+Native extraction retains parent links, verb metadata and property definitions to resolve names and programs. It streams selected slots through a temporary file and computes effective names for one object at a time. Reference mode scans nested lists and maps without building their full value trees. Memory still depends on metadata, individual lines and collection sizes.
 
 ## Tests
 

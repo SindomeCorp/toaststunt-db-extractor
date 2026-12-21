@@ -20,6 +20,7 @@ async function validateDatabaseFile(inputPath: string): Promise<ValidationResult
     overwrite: false,
     includeVerbCode: false,
     includePropertyValues: false,
+    propertyValueMode: "none",
     maxValueDepth: 64,
     maxStringBytes: 10 * 1024 * 1024,
     maxCollectionItems: 100000,

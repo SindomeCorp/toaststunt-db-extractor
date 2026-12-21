@@ -23,7 +23,7 @@ import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
 import { readNativeObjects, recycledHeader } from "./nativeObjectHeader.js";
 import { computeEffectiveProperties } from "./parseObjects.js";
-import { parseNativeValue, skipNativeValue } from "./parseNativeValue.js";
+import { parseNativeValue, readNativeReferences, skipNativeValue } from "./parseNativeValue.js";
 
 interface NativePendingPropertyValue {
   objectId: number;
@@ -42,7 +42,7 @@ export async function extractNativeDatabaseToOutput(
   const tempValuesPath = join(options.outputDir, ".property_values.raw.jsonl");
   const errors: ExtractErrorSummary[] = [];
   const stats = createEmptyStats();
-  const objects: ObjectRecord[] = [];
+  const parents = new Map<number, Pick<ObjectRecord, "parents">>();
   const verbs: VerbRecord[] = [];
   const properties: PropertyDefinitionRecord[] = [];
   const header = { dbVersion: "unknown", rawHeaderLines: [] as string[] };
@@ -64,7 +64,7 @@ export async function extractNativeDatabaseToOutput(
 
     await readNativeObjects(cursor, async () => {
       const parsed = await parseNativeObject(cursor, options);
-      objects.push(parsed.object);
+      if (options.includePropertyValues) parents.set(parsed.object.objectId, { parents: parsed.object.parents });
       verbs.push(...parsed.verbs);
       properties.push(...parsed.properties);
       await objectWriter.write(parsed.object);
@@ -135,7 +135,7 @@ export async function extractNativeDatabaseToOutput(
       const valueStats = await materializeNativePropertyValuesToOutput(
         tempValuesPath,
         options,
-        objects,
+        parents,
         properties
       );
       stats.coreCandidates = valueStats.coreCandidates;
@@ -420,6 +420,22 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
       await cursor.nextLine("objects");
       continue;
     }
+    if (options.propertyValueMode === "references") {
+      const type = Number.parseInt(await cursor.peekLine("values"), 10);
+      // Only root collections contribute extra corified mappings. Other maps
+      // and scalar payloads never enter the temporary property file.
+      if (type === 1 || type === 12 || type === 4 || (objectId === 0 && type === 10)) {
+        const summary = await readNativeReferences(cursor, options);
+        if (type !== 10 || summary.objectRefs?.length) {
+          pendingValues.push({ objectId, propertyIndex: i, value: summary });
+        }
+      } else {
+        await skipNativeValue(cursor);
+      }
+      await cursor.readInt("objects");
+      await cursor.readInt("objects");
+      continue;
+    }
     const parsed = await parseNativeValue(cursor, options);
     pendingValues.push({
       objectId,
@@ -483,10 +499,9 @@ function materializeNativePropertyValue(
 async function materializeNativePropertyValuesToOutput(
   tempValuesPath: string,
   options: NormalizedExtractOptions,
-  objects: ObjectRecord[],
+  objectTable: ReadonlyMap<number, Pick<ObjectRecord, "parents">>,
   properties: PropertyDefinitionRecord[]
 ): Promise<{ coreCandidates: number; passwordPropertiesRedacted: number }> {
-  const objectTable = new Map(objects.map((object) => [object.objectId, object]));
   const propertyDefinitionsByObject = new Map<number, PropertyDefinitionRecord[]>();
   for (const property of properties) {
     const list = propertyDefinitionsByObject.get(property.objectId) ?? [];
@@ -494,7 +509,9 @@ async function materializeNativePropertyValuesToOutput(
     propertyDefinitionsByObject.set(property.objectId, list);
   }
 
-  const effectivePropertyCache = new Map<number, ReturnType<typeof computeEffectiveProperties>>();
+  // Raw records are emitted in object order, including non-contiguous slot numbers.
+  let previousId: number | undefined;
+  let effective: ReturnType<typeof computeEffectiveProperties> = [];
   const propertyValueWriter = new JsonlWriter<PropertyValueRecord>(join(options.outputDir, "property_values.jsonl"), options.pretty);
   const coreCandidateWriter = new JsonlWriter<CoreCandidateRecord>(join(options.outputDir, "core_candidates.jsonl"), options.pretty);
   const coreCandidateKeys = new Set<string>();
@@ -506,10 +523,9 @@ async function materializeNativePropertyValuesToOutput(
     for await (const line of reader) {
       if (!line) continue;
       const pending = JSON.parse(line) as NativeRawPropertyValueRecord;
-      let effective = effectivePropertyCache.get(pending.objectId);
-      if (!effective) {
+      if (previousId !== pending.objectId) {
         effective = computeEffectiveProperties(pending.objectId, objectTable, propertyDefinitionsByObject);
-        effectivePropertyCache.set(pending.objectId, effective);
+        previousId = pending.objectId;
       }
       const property = effective[pending.propertyIndex];
       const record = materializeNativePropertyValueFromEffective(pending, property, options);
@@ -593,9 +609,9 @@ async function writeFinalArtifacts(
     snapshotId: options.snapshotId,
     sourcePath: options.inputPath,
     outputDir: options.outputDir,
-    extractorVersion: "0.1.0",
     startedAt,
     completedAt: new Date().toISOString(),
+    propertyValueMode: options.propertyValueMode,
     header
   });
 }

@@ -29,7 +29,7 @@ export async function parseObjects(cursor: DbCursor, count: number): Promise<Par
 
 export function computeEffectiveProperties(
   objectId: number,
-  objectTable: Map<number, ObjectRecord>,
+  objectTable: ReadonlyMap<number, Pick<ObjectRecord, "parents">>,
   propertyDefinitionsByObject: Map<number, PropertyDefinitionRecord[]>
 ): EffectiveProperty[] {
   const visited = new Set<number>();
@@ -58,7 +58,7 @@ export function computeEffectiveProperties(
 
 export function materializePropertyValues(
   pendingValues: PendingPropertyValue[],
-  objectTable: Map<number, ObjectRecord>,
+  objectTable: ReadonlyMap<number, Pick<ObjectRecord, "parents">>,
   propertyDefinitionsByObject: Map<number, PropertyDefinitionRecord[]>,
   options: ValueParseOptions,
   redactPasswordProperties: boolean

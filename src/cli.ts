@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { extractToastStuntDb, inspectToastStuntDb, validateToastStuntDb } from "./index.js";
+import { type ExtractToastStuntDbOptions, extractToastStuntDb, inspectToastStuntDb, validateToastStuntDb } from "./index.js";
 
 interface ParsedArgs {
   command: "extract" | "inspect" | "validate";
@@ -21,11 +21,16 @@ async function main(): Promise<void> {
   }
 
   const out = readRequiredString(args.options, "out");
-  const extractOptions = {
+  const mode = readOptionalString(args.options, "property-mode");
+  if (mode !== undefined && mode !== "full" && mode !== "references" && mode !== "none") {
+    usage("Expected --property-mode full, references or none");
+  }
+  if (mode && args.options["property-values"] !== undefined) usage("Use only one property selection option");
+  const extractOptions: ExtractToastStuntDbOptions = {
     inputPath: args.path,
     outputDir: out,
     overwrite: Boolean(args.options.overwrite),
-    includePropertyValues: args.options["property-values"] !== false,
+    ...(mode ? { propertyValueMode: mode } : { includePropertyValues: args.options["property-values"] !== false }),
     includeVerbCode: args.options["verb-code"] !== false,
     redactPasswordProperties: args.options["redact-password-properties"] !== false,
     pretty: Boolean(args.options.pretty),
@@ -109,7 +114,7 @@ function readOptionalNumber(options: Record<string, string | boolean>, key: stri
 function usage(message?: string): never {
   if (message) console.error(message);
   console.error(`Usage:
-  toaststunt-db-extract <db-path> --out <output-dir> [--overwrite]
+  toaststunt-db-extract <db-path> --out <output-dir> [--overwrite] [--property-mode full|references|none]
   toaststunt-db-inspect <db-path>
   toaststunt-db-validate <output-dir>`);
   process.exit(2);

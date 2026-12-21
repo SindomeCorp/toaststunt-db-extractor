@@ -2,6 +2,7 @@ import type { CoreCandidateRecord, ExtractErrorSummary, NormalizedExtractOptions
 import { DbCursor } from "../reader/DbCursor.js";
 import { LineReader } from "../reader/LineReader.js";
 import { createEmptyStats, syncStatsCounters } from "../emit/StatsCollector.js";
+import { referenceSummary } from "./parseValue.js";
 import { parseHeader } from "./parseHeader.js";
 import { parseNativeDatabase } from "./parseNativeDatabase.js";
 import { parseObjects, materializePropertyValues } from "./parseObjects.js";
@@ -29,7 +30,7 @@ export async function parseDatabase(options: NormalizedExtractOptions): Promise<
       propertyDefinitionsByObject.set(property.objectId, existing);
     }
 
-    const propertyValues = options.includePropertyValues
+    const values = options.includePropertyValues
       ? materializePropertyValues(
           objectsSection.pendingPropertyValues,
           objectTable,
@@ -62,6 +63,13 @@ export async function parseDatabase(options: NormalizedExtractOptions): Promise<
       }
     }
 
+    const propertyValues = options.propertyValueMode === "references"
+      ? values.filter(row => row.value.type === "object" || row.value.type === "list" ||
+          (row.objectId === 0 && row.value.objectRefs?.length))
+        .map(({ kind, objectId, object, propertyIndex, name, nameConfidence, value }) => ({
+          kind, objectId, object, propertyIndex, name, nameConfidence, value: referenceSummary(value)
+        }))
+      : values;
     const coreCandidates: CoreCandidateRecord[] = propertyValues
       .filter((value) => value.object === "#0" && value.name)
       .flatMap<CoreCandidateRecord>((value) => {

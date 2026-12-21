@@ -1,7 +1,10 @@
 export type ObjectRef = `#${number}`;
 export type ObjectId = ObjectRef;
 
+export type PropertyValueMode = "full" | "references" | "none";
+
 export interface ExtractToastStuntDbOptions {
+  propertyValueMode?: PropertyValueMode;
   inputPath: string;
   outputDir: string;
   snapshotId?: string;

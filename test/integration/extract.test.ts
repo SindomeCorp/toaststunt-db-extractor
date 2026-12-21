@@ -563,3 +563,86 @@ test("late native errors reach the caller and fail the quiet extraction CLI", as
   assert.deepEqual(parseJsonl(await readFile(join(outputDir, "errors.jsonl"), "utf8")), result.errors);
   assert.equal((await readdir(outputDir)).includes(".property_values.raw.jsonl"), false);
 });
+
+test("reference extraction preserves native slots and root mappings without scalar payloads", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-refs-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const fixture = await readFile(resolve("test/fixtures/native-small.db"), "utf8");
+  const slots = [
+    ["message", 2, "private message"], ["unused", 5], ["grid_utils", 12, 1],
+    ["members", 4, 3, 1, 1, 10, 1, 2, "private key", 1, 2, 1, 1],
+    ["registry", 10, 1, 1, 3, 2, "private value"], ["empty", 4, 0],
+    ["password", 4, 1, 1, 9]
+  ];
+  const block = [slots.length, ...slots.map(s => s[0]), slots.length, ...slots.flatMap(s => [...s.slice(1), 2, 5])];
+  await writeFile(inputPath, fixture.replace("\n1\ngrid_utils\n1\n1\n1\n2\n5\n", "\n" + block.join("\n") + "\n"));
+  const outputDir = join(root, "refs");
+  const full = join(root, "full");
+  const result = await extractToastStuntDb({ inputPath, outputDir, propertyValueMode: "references" });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.stats.propertyValueCount, 5);
+  await extractToastStuntDb({ inputPath, outputDir: full });
+  for (const name of ["core_candidates", "verbs", "objects", "properties"]) {
+    assert.equal(await readFile(join(outputDir, name + ".jsonl"), "utf8"), await readFile(join(full, name + ".jsonl"), "utf8"));
+  }
+  const values = await readFile(join(outputDir, "property_values.jsonl"), "utf8");
+  assert.doesNotMatch(values, /private|"items"|"entries"|#9/);
+  const rows = parseJsonl(values);
+  assert.deepEqual(rows.map(row => row.propertyIndex), [2, 3, 4, 5, 6]);
+  assert.equal(rows[0].name, "grid_utils");
+  assert.equal(rows[0].value.object, "#1");
+  assert.deepEqual(rows[1].value.objectRefs, ["#1", "#2"]);
+  assert.deepEqual(rows[2].value.objectRefs, ["#3"]);
+  assert.deepEqual(rows[3].value.objectRefs, []);
+  assert.equal(rows[4].value.redacted, true);
+  assert.equal(JSON.parse(await readFile(join(outputDir, "manifest.json"), "utf8")).options.propertyValueMode, "references");
+  assert.equal((await validateToastStuntDb(outputDir)).valid, true);
+  for (const limits of [{ maxValueDepth: 1 }, { maxCollectionItems: 1 }]) {
+    await extractToastStuntDb({ inputPath, outputDir, overwrite: true, propertyValueMode: "references", ...limits });
+    const limited = parseJsonl(await readFile(join(outputDir, "property_values.jsonl"), "utf8"));
+    assert.deepEqual(limited[1].value.objectRefs, ["#1"]);
+    assert.equal(limited[1].value.truncated, "maxCollectionItems" in limits);
+  }
+});
+
+test("property modes select compatible outputs and reject conflicting options", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-modes-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = resolve("test/fixtures/tiny.db");
+  const outputDir = join(root, "output");
+  const args = [resolve("dist/src/cli.js"), inputPath, "--out", outputDir, "--overwrite"];
+  for (const option of [["--property-mode", "none"], ["--no-property-values"], ["--property-mode", "references"], ["--include-property-values"]]) {
+    await execFileAsync(process.execPath, [...args, ...option]);
+    const values = await readFile(join(outputDir, "property_values.jsonl"), "utf8");
+    const mode = JSON.parse(await readFile(join(outputDir, "manifest.json"), "utf8")).options.propertyValueMode;
+    if (option.includes("references")) {
+      assert.equal(mode, "references");
+      assert.match(values, /grid_utils/);
+      assert.doesNotMatch(values, /"items"|"token"/);
+    } else if (option.includes("--include-property-values")) {
+      assert.equal(mode, "full");
+      assert.match(values, /"token"/);
+    } else {
+      assert.equal(mode, "none");
+      assert.equal(values, "");
+      assert.equal(await readFile(join(outputDir, "core_candidates.jsonl"), "utf8"), "");
+    }
+  }
+  await assert.rejects(execFileAsync(process.execPath, [...args, "--property-mode", "invalid"]));
+  await assert.rejects(execFileAsync(process.execPath, [...args, "--property-mode", "references", "--no-property-values"]));
+  await assert.rejects(extractToastStuntDb({ inputPath, outputDir, propertyValueMode: "references", includePropertyValues: false }), /Conflicting/);
+});
+
+test("chunked checkpoint input handles split CRLF, UTF-8, long lines and missing final newline", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toaststunt-lines-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "lines");
+  const { LineReader } = await import("../../src/reader/LineReader.js");
+  const prefix = "a".repeat(65535);
+  const long = "é".repeat(100000);
+  await writeFile(path, prefix + "\r\n\n" + long + "\rfinal");
+  const lines = [];
+  for await (const line of new LineReader(path)) lines.push(line);
+  assert.deepEqual(lines, [prefix, "", long, "final"]);
+});

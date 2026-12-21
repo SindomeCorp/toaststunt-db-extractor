@@ -53,6 +53,7 @@ export type {
   ObjectRef,
   ObjectRecord,
   PropertyDefinitionRecord,
+  PropertyValueMode,
   PropertyValueRecord,
   ToastMapEntry,
   ToastValue,
@@ -104,9 +105,9 @@ export async function extractToastStuntDb(options: ExtractToastStuntDbOptions): 
     snapshotId: normalized.snapshotId,
     sourcePath: normalized.inputPath,
     outputDir: normalized.outputDir,
-    extractorVersion: "0.1.0",
     startedAt,
     completedAt: new Date().toISOString(),
+    propertyValueMode: normalized.propertyValueMode,
     header: parsed.header
   });
 
@@ -127,13 +128,19 @@ export async function validateToastStuntDb(inputPath: string): Promise<Validatio
 }
 
 function normalizeOptions(options: ExtractToastStuntDbOptions): NormalizedExtractOptions {
+  const propertyValueMode = options.propertyValueMode ?? (options.includePropertyValues === false ? "none" : "full");
+  if (!["full", "references", "none"].includes(propertyValueMode)) throw new Error("Invalid propertyValueMode");
+  if (options.includePropertyValues !== undefined && options.includePropertyValues !== (propertyValueMode !== "none")) {
+    throw new Error("Conflicting propertyValueMode and includePropertyValues");
+  }
   return {
     inputPath: options.inputPath,
     outputDir: options.outputDir,
     snapshotId: options.snapshotId ?? "latest",
     overwrite: options.overwrite ?? false,
     includeVerbCode: options.includeVerbCode ?? true,
-    includePropertyValues: options.includePropertyValues ?? true,
+    propertyValueMode,
+    includePropertyValues: propertyValueMode !== "none",
     maxValueDepth: options.maxValueDepth ?? 64,
     maxStringBytes: options.maxStringBytes ?? 10 * 1024 * 1024,
     maxCollectionItems: options.maxCollectionItems ?? 100000,

@@ -246,6 +246,17 @@ export function summarizeValue(value: ToastValue, inheritedTruncated = false): T
   return { type: "unknown", value, objectRefs, truncated, redacted: false };
 }
 
+// Preserve list markers (including empty lists) for duplicate or overridden slots.
+export function referenceSummary(value: ToastValue): ToastValueSummary {
+  return {
+    type: value.type,
+    ...("object" in value && value.object ? { object: value.object } : {}),
+    objectRefs: value.objectRefs ?? [],
+    truncated: Boolean(value.truncated),
+    redacted: Boolean(value.redacted)
+  };
+}
+
 export function collectObjectRefs(value: ToastValue): ObjectId[] {
   const refs = new Set<ObjectId>();
   const visit = (item: ToastValue): void => {

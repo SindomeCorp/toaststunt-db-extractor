@@ -41,6 +41,7 @@ export type {
   ObjectRef,
   ObjectRecord,
   PropertyDefinitionRecord,
+  PropertyValueMode,
   PropertyValueRecord,
   ToastMapEntry,
   ToastValue,

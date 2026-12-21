@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 - 2026-12-21
+
+- Added `--property-mode full|references|none` and the TypeScript `propertyValueMode` option. Full extraction remains the default. Reference mode keeps root mappings and object and list references for graph resolution.
+- Reduced memory use during native extraction by reading checkpoint lines in chunks, retaining parent links and computing property names one object at a time.
+- Recorded the selected mode and package version in the extraction manifest.
+
 ## 0.1.6 - 2026-12-21
 
 - Read successive anonymous object batches before the verb programs during native inspection, validation and extraction.

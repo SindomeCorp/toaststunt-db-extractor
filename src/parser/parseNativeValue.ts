@@ -119,40 +119,60 @@ export async function parseNativeValue(cursor: DbCursor, options: ValueParseOpti
   return { value, summary };
 }
 
+// Traverse collections without constructing a tree of scalar payloads. The
+// depth and per-collection limits match parseNativeValue + collectObjectRefs.
+export async function readNativeReferences(cursor: DbCursor, options: ValueParseOptions): Promise<ToastValueSummary> {
+  const refs = new Set<ObjectId>();
+  const projection = { refs, options, truncated: false };
+  const type = await consumeNativeValue(cursor, projection);
+  const objectRefs = [...refs];
+  return {
+    type: type === 4 ? "list" : type === 10 ? "map" : "object",
+    ...(type === 1 || type === 12 ? { object: objectRefs[0]! } : {}),
+    objectRefs,
+    truncated: projection.truncated,
+    redacted: false
+  };
+}
+
 export async function skipNativeValue(cursor: DbCursor): Promise<void> {
+  await consumeNativeValue(cursor);
+}
+
+async function consumeNativeValue(
+  cursor: DbCursor,
+  projection?: { refs: Set<ObjectId>; options: ValueParseOptions; truncated: boolean },
+  depth = 0
+): Promise<number> {
   const type = Number.parseInt(await cursor.nextLine("values"), 10);
   switch (type) {
-    case 0:
     case 1:
-    case 2:
-    case 3:
-    case 9:
     case 12:
-    case 14:
-      await cursor.nextLine("values");
-      return;
-    case 4: {
+      if (projection) projection.refs.add(`#${await cursor.readInt("values")}`);
+      else await cursor.nextLine("values");
+      break;
+    case 4:
+    case 10: {
       const count = await cursor.readInt("values");
-      for (let i = 0; i < count; i += 1) await skipNativeValue(cursor);
-      return;
+      if (projection && depth === 0 && count > projection.options.maxCollectionItems) projection.truncated = true;
+      for (let i = 0; i < count; i += 1) {
+        const child = projection && depth < projection.options.maxValueDepth && i < projection.options.maxCollectionItems
+          ? projection : undefined;
+        await consumeNativeValue(cursor, child, depth + 1);
+        if (type === 10) await consumeNativeValue(cursor, child, depth + 1);
+      }
+      break;
     }
     case 5:
     case 6:
-      return;
-    case 10: {
-      const count = await cursor.readInt("values");
-      for (let i = 0; i < count; i += 1) {
-        await skipNativeValue(cursor);
-        await skipNativeValue(cursor);
-      }
-      return;
-    }
+      break;
     case 13:
       await skipNativeWaif(cursor);
-      return;
+      break;
     default:
       await cursor.nextLine("values");
   }
+  return type;
 }
 
 async function parseNativeWaif(cursor: DbCursor, options: ValueParseOptions, depth: number): Promise<ToastValue> {
