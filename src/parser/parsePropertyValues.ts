@@ -16,7 +16,7 @@ export function createPropertyValue(
   const object = `#${objectId}` as ObjectId;
 
   let value: ToastValueSummary;
-  if (redactPasswordProperties && name === "password") {
+  if (redactPasswordProperties && name?.toLowerCase() === "password") {
     value = {
       type: "redacted",
       reason: "password-property",

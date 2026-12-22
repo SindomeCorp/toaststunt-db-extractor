@@ -51,7 +51,7 @@ export async function parseNativeValue(cursor: DbCursor, options: ValueParseOpti
       break;
     }
     case 4: {
-      const count = await cursor.readInt("values");
+      const count = await cursor.readCount("values");
       const items: ToastValue[] = [];
       let truncated = false;
       for (let i = 0; i < count; i += 1) {
@@ -78,7 +78,7 @@ export async function parseNativeValue(cursor: DbCursor, options: ValueParseOpti
       break;
     }
     case 10: {
-      const count = await cursor.readInt("values");
+      const count = await cursor.readCount("values");
       const entries: ToastMapEntry[] = [];
       let truncated = false;
       for (let i = 0; i < count; i += 1) {
@@ -153,7 +153,7 @@ async function consumeNativeValue(
       break;
     case 4:
     case 10: {
-      const count = await cursor.readInt("values");
+      const count = await cursor.readCount("values");
       if (projection && depth === 0 && count > projection.options.maxCollectionItems) projection.truncated = true;
       for (let i = 0; i < count; i += 1) {
         const child = projection && depth < projection.options.maxValueDepth && i < projection.options.maxCollectionItems

@@ -19,7 +19,7 @@ export async function parseDatabase(options: NormalizedExtractOptions): Promise<
   try {
     const header = await parseHeader(cursor);
     await cursor.expectLine("objects", "objects");
-    const objectCount = await cursor.readInt("objects");
+    const objectCount = await cursor.readCount("objects");
     const objectsSection = await parseObjects(cursor, objectCount);
 
     const objectTable = new Map(objectsSection.objects.map((object) => [object.objectId, object]));
@@ -41,7 +41,7 @@ export async function parseDatabase(options: NormalizedExtractOptions): Promise<
       : [];
 
     await cursor.expectLine("programmed_verbs", "programmed_verbs");
-    const programmedVerbCount = await cursor.readInt("programmed_verbs");
+    const programmedVerbCount = await cursor.readCount("programmed_verbs");
     const programs = await parseProgrammedVerbs(cursor, programmedVerbCount);
 
     const verbById = new Map<string, VerbRecord>();

@@ -68,6 +68,14 @@ export class DbCursor {
     return parsed;
   }
 
+  async readCount(section: string): Promise<number> {
+    const count = await this.readInt(section);
+    if (count < 0) {
+      throw new ExtractorError("Expected a nonnegative count", { section, line: this.lineNumber });
+    }
+    return count;
+  }
+
   async readString(section = "database"): Promise<string> {
     return this.nextLine(section);
   }

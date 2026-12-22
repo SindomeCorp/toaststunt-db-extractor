@@ -77,10 +77,10 @@ async function inspectNativeDatabase(
   try {
     const first = await cursor.nextLine("header");
     if (!first.startsWith("** LambdaMOO Database")) return null;
-    const playerCount = await cursor.readInt("header");
+    const playerCount = await cursor.readCount("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
     const objectCount = await readNativeObjects(cursor, () => skipNativeObject(cursor));
-    const programmedVerbCount = await cursor.readInt("programmed_verbs");
+    const programmedVerbCount = await cursor.readCount("programmed_verbs");
     return {
       sourcePath: inputPath,
       sourceSizeBytes,
@@ -123,7 +123,7 @@ async function skipNativeObject(cursor: DbCursor): Promise<void> {
   await skipNativeValue(cursor);
   await skipNativeValue(cursor);
 
-  const verbCount = await cursor.readInt("objects");
+  const verbCount = await cursor.readCount("objects");
   for (let i = 0; i < verbCount; i += 1) {
     await cursor.nextLine("objects");
     await cursor.readInt("objects");
@@ -131,12 +131,12 @@ async function skipNativeObject(cursor: DbCursor): Promise<void> {
     await cursor.readInt("objects");
   }
 
-  const propertyDefinitionCount = await cursor.readInt("objects");
+  const propertyDefinitionCount = await cursor.readCount("objects");
   for (let i = 0; i < propertyDefinitionCount; i += 1) {
     await cursor.nextLine("objects");
   }
 
-  const propertyValueCount = await cursor.readInt("objects");
+  const propertyValueCount = await cursor.readCount("objects");
   for (let i = 0; i < propertyValueCount; i += 1) {
     await skipNativeValue(cursor);
     await cursor.nextLine("objects");

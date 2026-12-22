@@ -69,6 +69,12 @@ export async function validateExtraction(outputDir: string): Promise<ValidationR
   const objectIds = new Set<string>();
   const verbIds = new Set<string>();
   try {
+    for await (const record of readJsonl(join(outputDir, "errors.jsonl"))) {
+      (record.fatal ? errors : warnings).push(record);
+    }
+    if (stats?.fatalErrorCount && !errors.length) {
+      errors.push({ fatal: true, section: "validation", message: "Extraction reported fatal errors" });
+    }
     for await (const record of readJsonl(join(outputDir, "objects.jsonl"))) {
       if (objectIds.has(record.id)) errors.push({ fatal: true, section: "validation", message: `Duplicate object id ${record.id}` });
       objectIds.add(record.id);
@@ -85,10 +91,10 @@ export async function validateExtraction(outputDir: string): Promise<ValidationR
       }
     }
     for await (const record of readJsonl(join(outputDir, "property_values.jsonl"))) {
-      if (record.name === "password" && !record.value.redacted) {
+      if (record.name?.toLowerCase() === "password" && !record.value.redacted) {
         errors.push({ fatal: true, section: "validation", message: "Password property was not redacted" });
       }
-      if (record.name !== "password" && record.value.redacted) {
+      if (record.name?.toLowerCase() !== "password" && record.value.redacted) {
         errors.push({ fatal: true, section: "validation", message: `Non-password property ${record.name ?? "<unknown>"} was redacted` });
       }
     }

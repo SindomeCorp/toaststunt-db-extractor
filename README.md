@@ -126,7 +126,7 @@ Verb IDs are stable `#object:verbIndex` IDs. Parent data is always emitted as `p
 
 ## Privacy Behavior
 
-By default, the extractor only redacts properties named `password`. Other property values are emitted unless truncated by size/depth limits.
+By default, the extractor only redacts properties named `password` (case-insensitive). Other property values are emitted unless truncated by size/depth limits.
 
 The extractor does not broadly omit mail, notes, messages, logs, player data, tokens, histories, or large strings by category. Configure `--max-string-bytes`, `--max-value-depth`, and `--max-collection-items` to control safety/performance truncation.
 

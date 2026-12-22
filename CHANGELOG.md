@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Reject negative section and collection counts. Directory validation now includes extraction failures and warnings from `errors.jsonl`.
+- Match password property names case-insensitively during extraction and validation.
+
 ## 0.1.7 - 2026-12-21
 
 - Added `--property-mode full|references|none` and the TypeScript `propertyValueMode` option. Full extraction remains the default. Reference mode keeps root mappings and object and list references for graph resolution.

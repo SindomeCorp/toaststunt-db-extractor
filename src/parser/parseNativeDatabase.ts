@@ -59,7 +59,7 @@ export async function extractNativeDatabaseToOutput(
     const headerLine = await cursor.nextLine("header");
     header.dbVersion = headerLine;
     header.rawHeaderLines = [headerLine];
-    const playerCount = await cursor.readInt("header");
+    const playerCount = await cursor.readCount("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
 
     await readNativeObjects(cursor, async () => {
@@ -86,7 +86,7 @@ export async function extractNativeDatabaseToOutput(
     await rawPropertyValueWriter.close();
     await emptyCoreWriter.close();
 
-    const programmedVerbCount = await cursor.readInt("programmed_verbs");
+    const programmedVerbCount = await cursor.readCount("programmed_verbs");
     stats.programmedVerbs = programmedVerbCount;
     const verbById = new Map(verbs.map((verb) => [verb.id, verb]));
     const verbCodeWriter = new VerbCodeWriter(options.outputDir);
@@ -190,7 +190,7 @@ export async function parseNativeDatabase(options: NormalizedExtractOptions): Pr
   const errors: ExtractErrorSummary[] = [];
   try {
     const headerLine = await cursor.nextLine("header");
-    const playerCount = await cursor.readInt("header");
+    const playerCount = await cursor.readCount("header");
     for (let i = 0; i < playerCount; i += 1) await cursor.nextLine("header");
 
     const objects: ObjectRecord[] = [];
@@ -206,7 +206,7 @@ export async function parseNativeDatabase(options: NormalizedExtractOptions): Pr
       pendingValues.push(...parsed.pendingValues);
     });
 
-    const programmedVerbCount = await cursor.readInt("programmed_verbs");
+    const programmedVerbCount = await cursor.readCount("programmed_verbs");
     const programs = [];
     const verbById = new Map(verbs.map((verb) => [verb.id, verb]));
     for (let i = 0; i < programmedVerbCount; i += 1) {
@@ -371,7 +371,7 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
   const parents = objectRefsFromSummary((await parseNativeValue(cursor, options)).summary);
   const children = objectRefsFromSummary((await parseNativeValue(cursor, options)).summary);
 
-  const verbCount = await cursor.readInt("objects");
+  const verbCount = await cursor.readCount("objects");
   const verbs: VerbRecord[] = [];
   for (let i = 0; i < verbCount; i += 1) {
     const namesRaw = await cursor.nextLine("objects");
@@ -397,7 +397,7 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
     });
   }
 
-  const propertyDefinitionCount = await cursor.readInt("objects");
+  const propertyDefinitionCount = await cursor.readCount("objects");
   const properties: PropertyDefinitionRecord[] = [];
   for (let i = 0; i < propertyDefinitionCount; i += 1) {
     const propertyName = await cursor.nextLine("objects");
@@ -411,7 +411,7 @@ async function parseNativeObject(cursor: DbCursor, options: NormalizedExtractOpt
     });
   }
 
-  const propertyValueCount = await cursor.readInt("objects");
+  const propertyValueCount = await cursor.readCount("objects");
   const pendingValues: NativePendingPropertyValue[] = [];
   for (let i = 0; i < propertyValueCount; i += 1) {
     if (!options.includePropertyValues) {
@@ -480,7 +480,7 @@ function materializeNativePropertyValue(
   const effective = computeEffectiveProperties(pending.objectId, objectTable, propertyDefinitionsByObject);
   const property = effective[pending.propertyIndex];
   const name = property?.name ?? null;
-  const redacted = options.redactPasswordProperties && name === "password";
+  const redacted = options.redactPasswordProperties && name?.toLowerCase() === "password";
   return {
     kind: "property_value",
     objectId: pending.objectId,
@@ -555,7 +555,7 @@ function materializeNativePropertyValueFromEffective(
   options: NormalizedExtractOptions
 ): PropertyValueRecord {
   const name = property?.name ?? null;
-  const redacted = options.redactPasswordProperties && name === "password";
+  const redacted = options.redactPasswordProperties && name?.toLowerCase() === "password";
   return {
     kind: "property_value",
     objectId: pending.objectId,

@@ -560,6 +560,9 @@ test("late native errors reach the caller and fail the quiet extraction CLI", as
   const result = await extractToastStuntDb({ inputPath, outputDir, overwrite: true });
   assert.equal(result.stats.fatalErrorCount, 1);
   assert.match(result.errors![0]!.message, /Invalid programmed verb header/);
+  const validation = await validateToastStuntDb(outputDir);
+  assert.equal(validation.valid, false);
+  assert.deepEqual(validation.errors, result.errors);
   assert.deepEqual(parseJsonl(await readFile(join(outputDir, "errors.jsonl"), "utf8")), result.errors);
   assert.equal((await readdir(outputDir)).includes(".property_values.raw.jsonl"), false);
 });
@@ -573,7 +576,7 @@ test("reference extraction preserves native slots and root mappings without scal
     ["message", 2, "private message"], ["unused", 5], ["grid_utils", 12, 1],
     ["members", 4, 3, 1, 1, 10, 1, 2, "private key", 1, 2, 1, 1],
     ["registry", 10, 1, 1, 3, 2, "private value"], ["empty", 4, 0],
-    ["password", 4, 1, 1, 9]
+    ["PassWord", 4, 1, 1, 9]
   ];
   const block = [slots.length, ...slots.map(s => s[0]), slots.length, ...slots.flatMap(s => [...s.slice(1), 2, 5])];
   await writeFile(inputPath, fixture.replace("\n1\ngrid_utils\n1\n1\n1\n2\n5\n", "\n" + block.join("\n") + "\n"));
@@ -645,4 +648,34 @@ test("chunked checkpoint input handles split CRLF, UTF-8, long lines and missing
   const lines = [];
   for await (const line of new LineReader(path)) lines.push(line);
   assert.deepEqual(lines, [prefix, "", long, "final"]);
+});
+
+test("nonnegative section counts are required even when values are skipped", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toast-count-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const outputDir = join(root, "extract");
+  const db = await readFile(resolve("test/fixtures/native-small.db"), "utf8");
+  for (const corrupt of [db.replace("\n1\n#1:0", "\n-1\n#1:0"), db.replace("\n4\n0\n", "\n4\n-1\n")]) {
+    await writeFile(inputPath, corrupt);
+    assert.equal((await inspectToastStuntDb(inputPath)).objectSectionDetected, false);
+    assert.equal((await validateToastStuntDb(inputPath)).valid, false);
+    const result = await extractToastStuntDb({ inputPath, outputDir, overwrite: true, propertyValueMode: "references" });
+    assert.equal(result.stats.fatalErrorCount, 1);
+    assert.match(result.errors![0]!.message, /nonnegative/);
+  }
+});
+
+test("password redaction and validation follow case-insensitive MOO property names", async t => {
+  const root = await mkdtemp(join(tmpdir(), "toast-redact-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const inputPath = join(root, "checkpoint");
+  const outputDir = join(root, "extract");
+  await writeFile(inputPath, (await readFile(resolve("test/fixtures/tiny.db"), "utf8")).replace("password", "PassWord"));
+  const result = await extractToastStuntDb({ inputPath, outputDir });
+  assert.equal(result.stats.passwordPropertiesRedacted, 1);
+  assert.doesNotMatch(await readFile(join(outputDir, "property_values.jsonl"), "utf8"), /secret-value/);
+  assert.equal((await validateToastStuntDb(outputDir)).valid, true);
+  await extractToastStuntDb({ inputPath, outputDir, overwrite: true, redactPasswordProperties: false });
+  assert.equal((await validateToastStuntDb(outputDir)).valid, false);
 });

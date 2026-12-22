@@ -32,19 +32,19 @@ export async function parseObjectRecord(cursor: DbCursor): Promise<RawObjectReco
   const children = parseObjectIdList(await cursor.readString("objects"));
   const contents = parseObjectIdList(await cursor.readString("objects"));
 
-  const verbCount = await cursor.readInt("objects");
+  const verbCount = await cursor.readCount("objects");
   const verbs = [];
   for (let i = 0; i < verbCount; i += 1) {
     verbs.push(parseVerbMetadataLine(objectId, i, await cursor.readString("objects")));
   }
 
-  const propertyDefinitionCount = await cursor.readInt("objects");
+  const propertyDefinitionCount = await cursor.readCount("objects");
   const properties = [];
   for (let i = 0; i < propertyDefinitionCount; i += 1) {
     properties.push(createPropertyDefinition(objectId, await cursor.readString("objects"), i));
   }
 
-  const propertyValueCount = await cursor.readInt("objects");
+  const propertyValueCount = await cursor.readCount("objects");
   const pendingPropertyValues: PendingPropertyValue[] = [];
   for (let i = 0; i < propertyValueCount; i += 1) {
     const propertyIndex = await cursor.readInt("objects");
