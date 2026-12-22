@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8 - 2026-12-22
 
 - Reject negative section and collection counts. Directory validation now includes extraction failures and warnings from `errors.jsonl`.
 - Match password property names case-insensitively during extraction and validation.
